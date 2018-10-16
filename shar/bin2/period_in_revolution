@@ -1,0 +1,116 @@
+#!/usr/bin/env perl
+$^W=1;
+  # equivalent to 'perl -w'
+use strict;
+
+# -------------------------------------------------------------------{
+# Synopsis: 
+#   Our integer calendar starts w/"0", increments by 1 after a
+#   'period' of x days elapses, and eventually resets to 0 again
+#   at end of a revolution where revolutions consist of a specified
+#   integer number of periods ($periods).  Each period has a defined
+#   length in days ($days_in_period).
+#
+#   This script outputs an integer, the current 'period date':
+#
+#     1st period  == "0"
+#     last period == $periods - 1
+#
+# --------------------------------------------------------------------
+# Usage: $ourname -p NUMBER-OF-PERIODS -d DAYS-IN-PERIOD [-o DAYORIGIN]
+# --------------------------------------------------------------------
+
+# ====================================================================
+# Copyright (c) June 2009 Tom Rodman <Rodman.T.S@gmail.com>
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+# 
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+# 
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+# ====================================================================
+# RCS INFORMATION (do not touch fields bounded by $)
+# --------------------------------------------------------------------
+#     $Date: 2011/10/21 12:32:19 $   (GMT)
+# $Revision: 1.5 $
+#   $Author: rodmant $ (aka last changed by)
+#   $Locker: rodmant $
+#   $Source: /usr/local/7Rq/package/cur/time/shar/bin2/RCS/period_in_revolution,v $
+#      $Log: period_in_revolution,v $
+#      Revision 1.5  2011/10/21 12:32:19  rodmant
+#      *** empty log message ***
+#
+#      Revision 1.4  2009/10/21 13:02:05  rodmant
+#      *** empty log message ***
+#
+#      Revision 1.3  2009/06/22 02:39:14  rodmant
+#      *** empty log message ***
+#
+#      Revision 1.2  2009/05/14 13:52:04  rodmant
+#      *** empty log message ***
+#
+# --------------------------------------------------------------------
+
+our($_29r, $_29rev, $ourname);
+
+use Cwd 'realpath';
+BEGIN{
+# --------------------------------------------------------------------
+# define directory definitions for our world, in several env vars
+# --------------------------------------------------------------------
+  my ($startdir, $dirname);
+  $startdir= realpath;
+
+  $0 =~ m{^(.*)/} and $dirname=$1;
+  chdir "$dirname/../.." || die;
+    #cd to parent dir of parent dir of parent dir of $0
+    #we die if $0 has no "/"; that's OK
+
+  $_29r= realpath;
+
+  chdir "$startdir" || die;
+
+  ($_29rev = $dirname ) =~ s~^.*/~~;
+    # basename of $dirname
+
+  require "$_29r/package/$_29rev/main/etc/dirdefs.perl";
+    #not security risk if $0 is in correct commands dir
+
+}
+
+use Getopt::Std;
+
+our($opt_d,$opt_p,$opt_o);
+my ($day_origin, $days_in_period, $periods, $today_day_num);
+
+require("$_29r/package/$_29rev/main/lib/perl/script_common.pl");
+
+getopts('d:p:o:');
+
+$day_origin = $opt_o || 0;
+
+unless ( $opt_d && $opt_p )
+{ printf STDERR "$ourname:ERROR: both -d DAYSinPERIOD and -p PERIODSinREVOLUTION required\n";
+  exit 1;
+}
+
+## main
+$periods = $opt_p;
+$days_in_period = $opt_d;
+
+use POSIX;
+$today_day_num = floor (time/24/3600);
+
+printf "%d\n",
+  (($today_day_num - $day_origin)/$days_in_period) % $periods;
+
+exit 0;

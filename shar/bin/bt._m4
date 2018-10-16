@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+set -eu
+
+# --------------------------------------------------------------------
+# Synopsis: Time billing, time and task tracking.
+# --------------------------------------------------------------------
+# Usage: ourname [-s SUGGESTEDQUITTIME] TASKNAME &
+#   (where TASKNAME will be basename for logfile, so keep it simple)
+# --------------------------------------------------------------------
+# Options: none
+# Description:
+#   Runs as a daemon in your shell. Send it signals:
+#   kill -s SIGUSR1 # when you pause work
+#   kill -s SIGUSR2 # resume work
+#   kill -s SIGHUP  # show status
+#   kill -s TERM    # when your all done w/task
+# Logs: ~/log/$ourname/TASKNAME
+#   has work tally in minutes
+# --------------------------------------------------------------------
+# Rating: tone: tool used: often stable: n notable: y
+# --------------------------------------------------------------------
+
+# ====================================================================
+# RCS INFORMATION (do not touch fields bounded by $)
+# --------------------------------------------------------------------
+#     $Date: 2013/01/27 21:31:18 $   (GMT)
+# $Revision: 1.8 $
+#   $Author: rodmant $ (aka last changed by)
+#   $Locker: rodmant $
+#   $Source: /usr/local/7Rq/package/cur/time-2011.10.22/shar/bin/RCS/bt._m4,v $
+#      $Log: bt._m4,v $
+#      Revision 1.8  2013/01/27 21:31:18  rodmant
+#      *** empty log message ***
+#
+# ====================================================================
+
+# ====================================================================
+# Copyright (c) 2013 _Tom_Rodman_email
+# --------------------------------------------------------------------
+
+# -- Software License --
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+ourname=${0##*/}
+
+if [[ $1 = -s ]];then
+  stop=$2
+  shift
+  shift
+  task=$1
+  remind.console -b "$stop" "stop: $task"
+else
+  task=$1
+fi
+
+logdir=~/log/$ourname
+mkdir -p $logdir
+log=$logdir/$task
+  # has start and stop and tally of total time on per process
+
+## support adding comments, and exiting
+if [[ $# -gt 1 ]] ; then
+  shift
+  echo $(date):comment: "$*" >> $log
+  (set -x;tail -3 $log)
+  exit 0
+fi
+
+## normal flow continues:
+TMPDIR=$(mktemp -d /tmp/$ourname.fifo.XXXXXXX)
+
+min_hundredths_bd() {
+  : time delta between dates, measured in hundredths of a minute
+  echo -e "scale=0\n100 * ($(date --date "$1" +%s) - $(date --date "${2:-$(date)}" +%s))/60"|
+  bc -l
+}
+
+started=$(date)
+work=0
+state="in progress"
+
+exec 5>&2
+  # save STDERR tty handle
+
+exec >> $log 2>&1 <&-
+  # STDERR and STDOUT appending to $log, close STDIN
+
+last_start=$started
+
+exec 4>&2
+   # duplicate file descriptor 2 (stderr) as file descriptor 4
+   # output resource &2 is also assigned to file descriptor 4
+   # now &4 and &2 refer to the same resource
+
+echo pid:$$:$task:init: $(date)
+
+# ==================================================================== 
+# define traps
+# ==================================================================== 
+
+## SIGUSR1: pause work
+trap '
+  exec 2>&4
+    # STDERR to logfile
+
+  if [[ -n ${last_start:-} ]];then
+    stopped=$(date)
+    let work+=$(min_hundredths_bd "$stopped" "$last_start" ) || :
+    workmin=$(echo -e "scale=2\n$work/100"|bc -l)
+    echo $task:stopped: $stopped
+    unset last_start
+    state=paused
+    (set -x; tail $log ) >&5 2>&1
+  else
+    echo $ourname:$task: nothing to do, we are already stopped  >&5
+  fi
+  exec 2>/dev/null
+     ' SIGUSR1
+
+## SIGUSR2: restart work
+trap '
+  exec 2>&4
+  if [[ $state = in\ progress ]];then
+    echo $ourname:$task: nothing to do, already in progress >&5
+  else
+    last_start=$(date)
+    echo $task:resume: $last_start
+    state="in progress"
+    (set -x; tail $log ) >&5 2>&1
+  fi
+  exec 2>/dev/null
+     ' SIGUSR2
+
+## EXIT/all done
+trap '
+  exec 2>&4
+  state=exiting
+  stopped=$(date)
+  if [[ -n ${last_start:-} ]];then
+    let work+=$(min_hundredths_bd "$stopped" "$last_start" ) || :
+    workmin=$(echo -e "scale=2\n$work/100"|bc -l)
+  fi
+
+  echo "pid:$$:$task:exit: $stopped, min total: $workmin" 
+  (set -x; tail $log ) >&5 2>&1
+
+  if [[ -n ${nag_pid:-} ]];then
+    kill -s 0 $nag_pid && kill $nag_pid  || :
+  fi
+
+  rm -f $dummy_fifo
+  rmdir $TMPDIR
+     ' EXIT
+
+## SIGHUP: status to tty
+trap '{ echo $task:state: $state;set -x;cat $log ; } >&5' SIGHUP
+
+# ==================================================================== 
+# ==================================================================== 
+# ==================================================================== 
+state="in progress"
+
+NAG_SLEEP=13m
+nag()
+{
+  while :
+  do
+    [[ $state = paused ]] ||
+      echo $ourname:$(date):$task:$state >&5
+
+    sleep $NAG_SLEEP
+  done
+}
+
+nag&
+nag_pid=$!
+
+# ==================================================================== 
+# block forever by reading from dummy fifo
+# ==================================================================== 
+
+dummy_fifo=$TMPDIR/fifo
+mkfifo $dummy_fifo
+
+while : ;do
+  : signals kill the fifo read, so this loop is required
+  exec 2>/dev/null
+  read foo < $dummy_fifo 2>/dev/null || : 
+   # to suppress err msg like:
+   #   /tmp/bt.fifo.pr23137/fifo: Interrupted system call
+done 

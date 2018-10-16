@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+set -e
+set -u
+
+# --------------------------------------------------------------------
+# Synopsis: return one in a repeating sequence of integers,
+#   dependent on date- for use as logname suffixes
+# --------------------------------------------------------------------
+# Description: return date dependent integer, string returned is static 
+#   during all dates w/in a given "ROTATION-SET".  Set of
+#   returned integers repeats each ROTATION-SETS-IN-LONGPERIOD *
+#   DAYS-PER-ROTATIONSET days.
+#   STDERR contains env var assignment to save 
+#     ROTATION-SETS-IN-LONGPERIOD * DAYS-PER-ROTATIONSET
+#     ( suppress the STDERR output above w/ '-q' )
+# --------------------------------------------------------------------
+# Usage: 
+#   $ourname [-q] -r ROTATION-SETS-IN-LONGPERIOD -p DAYS-PER-ROTATIONSET
+#   $ourname [-q] ROTATION-SETS-IN-LONGPERIOD
+#     w/DAYS-PER-ROTATIONSET == 1
+# --------------------------------------------------------------------
+
+# ====================================================================
+# Copyright (c) 2009, 2011 _Tom_Rodman_email
+# --------------------------------------------------------------------
+
+# == Software License ==
+# This file is part of uqjau.
+#
+# uqjau is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# uqjau is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with uqjau.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+# --------------------------------------------------------------------
+# $Source: /usr/local/7Rq/package/cur/time-2011.10.22/shar/bin2/RCS/day_cycler._m4,v $
+# $Date: 2013/01/06 18:32:31 $ GMT    $Revision: 1.12 $
+# --------------------------------------------------------------------
+
+_29R_DIRDEF
+
+help()
+{
+cat <<__HELP_EOF
+
+-${ourname}-
+Synopsis: Your synopsis here ...
+
+Usage: $ourname your syntax here ...
+
+Example:
+ $ourname your example here ...
+ results: your example results here ...
+
+Example:
+ $ourname
+ results:
+
+FILE
+  external file dependencies listed here
+ENV
+  external env var dependencies listed here
+
+__HELP_EOF
+
+exit 0
+}
+
+source $_29lib/bash_common.shinc
+  # for summary of what is provided run this:
+  #   awk '/Overview-start/,/Overview-end/' $_lib/bash_common.shinc|less
+
+case ${1:-} in
+  --hHeElLpP) help "$@" ;exit ;;
+esac
+
+# **************************************************
+# Main procedure.
+# **************************************************
+#main
+{
+
+_email_on_unexpected_exit=${_email_on_unexpected_exit:-yes}
+_email_if_dying_on_trapped_sig=${_email_if_dying_on_trapped_sig:-no}
+# _email_if_errlog_exists=yes # for Example "errlog foo" => e-mail
+
+# --------------------------------------------------------------------{
+#   read rcfile ( for env var defs );
+#   local rcfile for local setting, else look for site setting
+#
+#   to see what dirs $_29eloc and $_29team are for:
+#     awk '/## shared script rc files/, /^#-/' $_m/etc/dirdefs
+#
+# --------------------------------------------------------------------
+for dir in $_29eloc $_29team
+do
+  rcfile=$dir/${ourname}rc
+    # env vars impacted by rcfile:
+    #   imp!! LIST_VARS_CHANGED_HERE
+  if test -s "$rcfile"
+  then
+    source "$rcfile"
+    break #prefer local file
+  fi
+done
+unset rcfile dir
+# }
+
+# **************************************************
+# script start:
+# **************************************************
+
+days_per_cycle=7 rotations=8 
+  # 8 week rotation is default
+
+## complete getopts example follows:
+while getopts qr:p:P:w: f
+do
+ case $f in
+   r)rotations=$OPTARG ;;      #mneumonic "long Period"
+   p)days_per_cycle=$OPTARG ;; #mneumonic "small period"
+   P)rotations=$OPTARG ;;      # deprecated #mneumonic "long Period"
+   q)quiet=T ;;
+ esac
+done
+shift $(( $OPTIND -1 ))
+
+# special case: no switches, just one CLI arg:
+[[ $# = 1 ]] &&
+{ days_per_cycle=1
+  rotations=$1
+} || true
+
+quiet=${quiet:-} perl -e '
+ use POSIX;
+ $today_day_num = floor (time/24/3600);
+
+ $quiet = $ENV{quiet};
+
+ # Sunday May 3 1992 as origin ; first day of week is sunday (0)
+ #day_origin=$[$(date --date 5/3/92 +%s)/24/3600]
+ $day_origin=8158;
+
+ printf "%d\n",1 + 
+   (($today_day_num - $day_origin)/ '$days_per_cycle') %
+   '$rotations';
+
+ printf STDERR 
+  "MAX_DAY_AGE=%d #day_cycler:STDERR used as data: length of cycle\n",
+  '$days_per_cycle' * '$rotations' unless ($quiet);
+
+'
+
+# ==================================================
+# main done.
+# ==================================================
+: dropping through to main end #set -x makes this echo
+exit 0
+
+} #main end
+

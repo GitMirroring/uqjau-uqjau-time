@@ -1,0 +1,263 @@
+#!/usr/bin/env bash
+set -e
+set -u
+
+# --------------------------------------------------------------------
+# Synopsis: show time delta from now to a specified date, where
+# date is specified in any format understood by "GNU date"
+# --------------------------------------------------------------------
+# Usage: $ourname [OPTIONSWITCH(ES)] GNU_DATE_EXPRESSION
+# --------------------------------------------------------------------
+# Options
+#   -r          round off
+#   -v          verbose (shows unit names)
+#   -s          show total seconds
+#   -h          show total hours
+#   -m          show total minutes
+#   -a          show in all units
+# --------------------------------------------------------------------
+# Rating: tone: handy tool used: sometimes stable: y TBDs: y
+# --------------------------------------------------------------------
+# TBD: add years
+
+# ====================================================================
+# Copyright (c) Aug 2009, 2011 Tom Rodman <Rodman.T.S@gmail.com>
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+# 
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+# 
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+# ====================================================================
+# RCS INFORMATION (do not touch fields bounded by $)
+# --------------------------------------------------------------------
+#     $Date: 2011/10/21 00:19:03 $   (GMT)
+# $Revision: 1.11 $
+#   $Author: rodmant $ (aka last changed by)
+#   $Locker: rodmant $
+#   $Source: /usr/local/7Rq/package/cur/time/shar/bin/RCS/since,v $
+#      $Log: since,v $
+#      Revision 1.11  2011/10/21 00:19:03  rodmant
+#      *** empty log message ***
+#
+#      Revision 1.10  2009/10/21 13:00:22  rodmant
+#      *** empty log message ***
+#
+#      Revision 1.9  2009/08/05 14:53:08  rodmant
+#      *** empty log message ***
+#
+# --------------------------------------------------------------------
+
+# --------------------------------------------------------------------
+# define directory definitions for our world, in several env vars
+# --------------------------------------------------------------------
+
+cd ${0%/*}/../../
+  #cd to parent dir of parent dir of parent dir of $0
+  #we die if $0 has no "/"; that's OK
+_29r=$(command pwd)
+cd "$OLDPWD"
+  #"cd -" started generating STDOUT as in `pwd` in bash 3.x
+
+_29rev=${0%/*} 
+  # dirname of $0
+_29rev=${_29rev##*/} 
+  # basename; _29rev could be say "cur" or "dev" or "beta"
+
+source $_29r/package/$_29rev/main/etc/dirdefs
+  #not security risk if $0 is in correct commands dir
+  #dirdefs appends $_29rev suffix to some defs
+
+# **************************************************
+# Display help information to the user (about this tool).
+# **************************************************
+help()
+{
+   cat <<__HELP_EOF 
+
+	-${ourname}-
+	Synopsis: time delta from now to a specified date
+
+	Usage: $ourname [your syntax here ...]
+
+	Example:
+	 $ourname [your example here ...]
+	 results: [your example results here ...]
+
+	Example:
+	 $ourname  
+	 results:
+
+__HELP_EOF
+
+   exit 0
+}
+
+
+{
+source $_29lib/bash_common.shinc
+  # for summary of what is provided run this:
+  #   awk '/Overview-start/,/Overview-end/' $_lib/bash_common.shinc|less
+
+_email_on_unexpected_exit=${_email_on_unexpected_exit:-yes}
+_email_if_dying_on_trapped_sig=${_email_if_dying_on_trapped_sig:-no}
+
+case $1 in
+  --[hH][eE][lL][pP]) help "$@" ;exit ;;
+esac
+
+# ==================================================
+# Process optional parameters.
+# ==================================================
+  ### MODIFY THIS EXAMPLE TO MEET YOUR NEEDS ###
+  opt_true=1
+  while getopts :rhmsdav OPTCHAR
+   do 
+      # Check for errors.
+      case $OPTCHAR in
+        \?) >&2 echo "Unexpected option(-$OPTARG)."
+            exit 1;
+            ;;
+         :) >&2 echo "Missing parameter for option(-$OPTARG)."
+            exit 1;
+            ;;
+      esac
+       
+      # Record the info in an "OPT_*" env var.
+      eval OPT_${OPTCHAR}="\"${OPTARG:-$opt_true}\""
+   done
+    
+   shift $(( $OPTIND - 1))
+   unset opt_true OPTCHAR
+  # To run getopts later again in script set "OPTIND=1"
+
+# _email_if_errlog_exists=yes # for Example "warn foo" => e-mail
+
+# **************************************************
+# script start:
+# **************************************************
+
+minutes()
+{
+  local min=$(
+    awk 'BEGIN{printf ("%.5f\n", '$delta_sec'/60);}'
+  ) 
+
+  if test -n "${OPT_r:-}"
+  then
+    min=$( printf "%.0f\n" $min )
+  fi
+  
+  echo $min ${OPT_v:+minutes}
+}
+
+seconds()
+{ echo $delta_sec ${OPT_v:+seconds}; }
+
+hours()
+{
+  local hours=$(
+    awk 'BEGIN{printf ("%.5f\n", '$delta_sec'/60/60);}'
+  )
+
+  if test -n "${OPT_r:-}"
+  then
+    hours=$( printf "%.1f\n" $hours )
+  fi
+  
+  echo $hours ${OPT_v:+hours}
+}
+
+days()
+{ local days=$(
+    awk 'BEGIN{printf ("%.5f\n", '$delta_sec'/60/60/24);}'
+  )
+
+  if test -n "${OPT_r:-}"
+  then
+    days=$( printf "%.2f\n" $days )
+  fi
+
+  echo $days ${OPT_v:+days}
+}
+
+show()
+{ job=$1
+  echo $(eval $job)
+}
+
+##main 
+
+past_date=${*:-6pm yesterday}
+
+test -n "${OPT_v:-}" && echo since $past_date:
+
+now=$(date +%s )
+oldest=$(date --date "$past_date" +%s)
+delta_sec=$[$now - $oldest]
+
+unset _acted || :
+
+if test -n "${OPT_s:-}"
+then
+  show seconds
+  _acted=1
+fi
+
+if test -n "${OPT_h:-}"
+then
+  show hours
+  _acted=1
+fi
+
+if test -n "${OPT_m:-}"
+then
+  show minutes
+  _acted=1
+fi
+
+if test -n "${OPT_d:-}"
+then
+  show days
+  _acted=1
+fi
+
+if test -n "${OPT_a:-}" -o ! "${_acted:-}"
+then
+  show seconds
+  show minutes
+  show hours
+  show days
+  _acted=1
+fi
+
+exit 0
+
+# ====================================================================
+# examples
+# ====================================================================
+  #  since june 19 1970
+  #  since 2:30pm yesterday
+  #  since 2 months ago
+  #  since now +10 minutes
+  #  since last week
+  #  since 3 years ago
+  #  since 2 years 3 months ago
+  #  since 7:30am tomorrow
+  
+# ==================================================
+# main done.
+# ==================================================
+: dropping through to main end #set -x makes this echo
+exit 0
+
+} #main end

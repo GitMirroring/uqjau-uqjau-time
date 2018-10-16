@@ -1,0 +1,22 @@
+#!/bin/bash
+
+set -eu
+
+    <<\____eohd
+    SYNOPSIS
+
+        ourname [DAYOFMO_AS_DD]
+
+    DESCRIPTION
+
+        Give week offset from start of month. First week is week ofset 0.
+
+        DAYOFMO_AS_DD starts at 1, with max value of 31.
+
+____eohd
+
+dayofmonth=${1:-$(date +\%e)}
+
+dayofmonthoffset=$(( $dayofmonth -1 ))
+
+echo $(( $dayofmonthoffset / 7 ))
